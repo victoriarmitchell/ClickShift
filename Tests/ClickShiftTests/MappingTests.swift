@@ -1,4 +1,5 @@
 import Foundation
+import Carbon.HIToolbox
 import Testing
 @testable import ClickShift
 
@@ -24,6 +25,12 @@ import Testing
     @Test func keyNamesAreUnique() {
         let names = KeyChoice.all.map(\.name)
         #expect(Set(names).count == names.count)
+    }
+
+    @Test func extendedFunctionKeysAndGlobeAreSelectable() {
+        #expect(KeyChoice.named("F13").code == CGKeyCode(kVK_F13))
+        #expect(KeyChoice.named("F20").code == CGKeyCode(kVK_F20))
+        #expect(KeyChoice.named("Globe (Fn)").code == CGKeyCode(kVK_Function))
     }
 
     @Test func unknownKeyNameFallsBackToNone() {

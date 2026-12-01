@@ -22,6 +22,10 @@ struct KeyChoice: Hashable, Identifiable {
             ("Space", kVK_Space), ("Return", kVK_Return), ("Tab", kVK_Tab), ("Esc", kVK_Escape),
             ("-", kVK_ANSI_Minus), ("=", kVK_ANSI_Equal), ("[", kVK_ANSI_LeftBracket), ("]", kVK_ANSI_RightBracket),
             ("Page Up", kVK_PageUp), ("Page Down", kVK_PageDown),
+            // F13–F20: no MacBook keyboard sends these, so they're free for a hotkey tool (Hammerspoon, Wispr Flow).
+            ("F13", kVK_F13), ("F14", kVK_F14), ("F15", kVK_F15), ("F16", kVK_F16),
+            ("F17", kVK_F17), ("F18", kVK_F18), ("F19", kVK_F19), ("F20", kVK_F20),
+            ("Globe (Fn)", kVK_Function),
         ]
         return [none] + letters.map { KeyChoice(name: $0.0, code: CGKeyCode($0.1)) }
     }()
@@ -52,6 +56,14 @@ enum KeyEmitter {
     /// `autorepeat` marks repeated key-downs the way a held physical key does.
     static func post(_ code: CGKeyCode, down: Bool, autorepeat: Bool = false) {
         guard let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
+        if code == CGKeyCode(kVK_Function) {
+            // Globe/Fn is a modifier: apps see it as a flags-changed event, not a key press.
+            // ponytail: whether a target app accepts a synthetic Fn is up to that app; fall back to F13 if not.
+            e.type = .flagsChanged
+            e.flags = down ? [.maskSecondaryFn] : []
+            e.post(tap: .cghidEventTap)
+            return
+        }
         if autorepeat { e.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
         e.post(tap: .cghidEventTap)
     }

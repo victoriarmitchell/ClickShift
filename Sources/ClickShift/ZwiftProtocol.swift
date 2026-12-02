@@ -82,6 +82,7 @@ enum ControllerButton: String, CaseIterable, Identifiable {
 enum ParsedMessage {
     case buttons(Set<ControllerButton>, unknownBits: UInt64)
     case battery(Int)
+    case status(mode: Int) // Click v2 pod status; mode 1 = locked by Zwift firmware (no plain buttons)
     case vendorMessage
     case ignored
 }
@@ -102,7 +103,14 @@ enum ZwiftParser {
             default: return .ignored
             }
         case .clickV2:
-            if type == 0xFF { return .vendorMessage }
+            if type == 0xFF {
+                // Status "ff 05 00 ea 05 <len>" + protobuf, field 2 = mode. ponytail: newer firmware says fa 05; accept both.
+                if bytes.count > 6, bytes[1] == 0x05, bytes[2] == 0x00, bytes[3] == 0xEA || bytes[3] == 0xFA, bytes[4] == 0x05 {
+                    let f = Proto.fields(Array(bytes.dropFirst(6)))
+                    return .status(mode: Int(f.first(where: { $0.number == 2 })?.varint ?? 0))
+                }
+                return .vendorMessage
+            }
             switch type {
             case 0x23: return parseRide(body)               // Opcode.CONTROLLER_NOTIFICATION
             case 0x19:                                      // Opcode.BATTERY_NOTIF

@@ -17,7 +17,9 @@ final class Controller: Identifiable {
     var repeatTimer: Timer?
     var disconnects = 0
     var connectedAt: Date?
-    var loggedVendorMessage = false
+    var lastVendorHeader: [UInt8] = []
+    var mode = 0
+    var rebooting = false
 
     init(peripheral: CBPeripheral, kind: ControllerKind) {
         self.peripheral = peripheral
@@ -210,6 +212,8 @@ extension ControllerManager: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard let c = known[peripheral.identifier] else { return }
         c.connectedAt = Date()
+        c.mode = 0
+        c.rebooting = false
         append("Connected to \(c.kind.rawValue)")
         peripheral.discoverServices([c.kind.service])
     }
@@ -273,7 +277,6 @@ extension ControllerManager: CBPeripheralDelegate {
         guard characteristic.uuid == Zwift.syncTxChar, c.state != .ready else { return }
         c.kind.handshake.forEach { write($0, to: c) }
         c.state = .ready
-        c.loggedVendorMessage = false
         append("\(c.kind.rawValue) ready – press a button")
         refresh()
     }
@@ -286,10 +289,20 @@ extension ControllerManager: CBPeripheralDelegate {
             handle(buttons, unknownBits: unknownBits, on: c)
         case let .battery(level):
             if c.battery != level { c.battery = level; refresh() }
+        case let .status(mode):
+            if mode != c.mode { c.mode = mode; logFile.write("status mode \(mode): \(Self.hex(bytes))") }
+            // The left Click v2 pod locks ~1 min after the handshake unless Zwift unlocked it that day.
+            // A lone 0x18 reboots it (as zwiftboard/OpenRadlr do); it reconnects and sends buttons again.
+            if mode == 1, !c.rebooting {
+                c.rebooting = true
+                append("Pod locked by Zwift firmware – rebooting it, back in a few seconds")
+                write([0x18], to: c)
+            }
         case .vendorMessage:
-            // Logged for diagnosis only. (Earlier versions reset the device here, which caused reconnect loops.)
-            if !c.loggedVendorMessage {
-                c.loggedVendorMessage = true
+            // Logged for diagnosis only, once per distinct header. (Resetting here caused reconnect loops.)
+            let header = Array(bytes.prefix(6))
+            if header != c.lastVendorHeader {
+                c.lastVendorHeader = header
                 logFile.write("vendor message: \(Self.hex(bytes))")
             }
         case .ignored:

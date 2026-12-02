@@ -200,3 +200,23 @@ struct SplitMix64: RandomNumberGenerator {
         return z ^ (z >> 31)
     }
 }
+
+@Suite struct ClickV2Status {
+    /// Real message from a Click v2 at connect (newer firmware header fa 05): no mode field → 0.
+    @Test func connectStatusIsUnlocked() {
+        let bytes: [UInt8] = [0xff, 0x05, 0x00, 0xfa, 0x05, 0x18, 0x0a, 0x0c] + Array("34C4591C5C55".utf8)
+            + [0x20, 0x64, 0x28, 0x64, 0x30, 0xee, 0x16, 0x38, 0xee, 0x16]
+        guard case let .status(mode) = ZwiftParser.parse(bytes, kind: .clickV2) else { Issue.record("not a status"); return }
+        #expect(mode == 0)
+    }
+
+    @Test func lockedStatusReportsMode1() {
+        let bytes: [UInt8] = [0xff, 0x05, 0x00, 0xea, 0x05, 0x02, 0x10, 0x01] // field 2 = 1
+        guard case let .status(mode) = ZwiftParser.parse(bytes, kind: .clickV2) else { Issue.record("not a status"); return }
+        #expect(mode == 1)
+    }
+
+    @Test func otherVendorMessagesStayVendor() {
+        guard case .vendorMessage = ZwiftParser.parse([0xff, 0x03, 0x00, 0x01], kind: .clickV2) else { Issue.record("expected vendor"); return }
+    }
+}
